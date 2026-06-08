@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat WebSocket</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ── Login ── */
+    #login-screen {
+      background: #16213e;
+      padding: 2rem;
+      border-radius: 16px;
+      width: 320px;
+      text-align: center;
+      box-shadow: 0 8px 32px rgba(0,0,0,.4);
+    }
+    #login-screen h1 { font-size: 1.6rem; margin-bottom: .4rem; }
+    #login-screen p  { color: #aaa; font-size: .85rem; margin-bottom: 1.4rem; }
+    #login-screen input {
+      width: 100%; padding: .7rem 1rem;
+      border: 2px solid #0f3460;
+      border-radius: 8px;
+      background: #0f3460;
+      color: #fff;
+      font-size: 1rem;
+      outline: none;
+      margin-bottom: .8rem;
+      transition: border .2s;
+    }
+    #login-screen input:focus { border-color: #e94560; }
+    #login-screen button {
+      width: 100%; padding: .75rem;
+      background: #e94560;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    #login-screen button:hover { background: #c73652; }
+
+    /* ── App ── */
+    #app {
+      display: none;
+      width: 900px;
+      height: 92vh;
+      background: #16213e;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,.4);
+      flex-direction: row;
+    }
+
+    /* Sidebar usuarios */
+    #sidebar {
+      width: 200px;
+      background: #0f3460;
+      display: flex;
+      flex-direction: column;
+      padding: 1rem 0;
+    }
+    #sidebar h3 {
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: #aaa;
+      padding: 0 1rem .6rem;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      margin-bottom: .6rem;
+    }
+    #user-list { flex: 1; overflow-y: auto; padding: 0 .5rem; }
+    .user-item {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .35rem .5rem;
+      border-radius: 6px;
+      font-size: .88rem;
+    }
+    .user-dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .user-item.me { font-weight: 600; background: rgba(255,255,255,.06); }
+
+    /* Chat */
+    #chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #chat-header {
+      padding: .9rem 1.2rem;
+      background: #16213e;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+      font-weight: 600;
+      font-size: 1rem;
+    }
+    #chat-header span { color: #e94560; }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: .5rem;
+    }
+    #messages::-webkit-scrollbar { width: 5px; }
+    #messages::-webkit-scrollbar-thumb { background: #0f3460; border-radius: 4px; }
+
+    .msg { display: flex; flex-direction: column; max-width: 72%; }
+    .msg.mine { align-self: flex-end; align-items: flex-end; }
+    .msg.other { align-self: flex-start; }
+
+    .msg-meta {
+      font-size: .72rem;
+      color: #aaa;
+      margin-bottom: .2rem;
+      display: flex;
+      gap: .4rem;
+      align-items: center;
+    }
+    .msg-meta .name { font-weight: 700; }
+
+    .msg-bubble {
+      padding: .55rem .9rem;
+      border-radius: 14px;
+      font-size: .92rem;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .msg.mine  .msg-bubble { background: #e94560; border-bottom-right-radius: 4px; }
+    .msg.other .msg-bubble { background: #0f3460; border-bottom-left-radius: 4px; }
+
+    .sys-msg {
+      text-align: center;
+      font-size: .78rem;
+      color: #888;
+      padding: .2rem 0;
+    }
+
+    #input-area {
+      padding: .9rem 1.2rem;
+      border-top: 1px solid rgba(255,255,255,.07);
+      display: flex;
+      gap: .6rem;
+    }
+    #msg-input {
+      flex: 1;
+      padding: .65rem 1rem;
+      background: #0f3460;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      color: #fff;
+      font-size: .95rem;
+      outline: none;
+      transition: border .2s;
+    }
+    #msg-input:focus { border-color: #e94560; }
+    #send-btn {
+      padding: .65rem 1.2rem;
+      background: #e94560;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: .95rem;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    #send-btn:hover { background: #c73652; }
+
+    @media (max-width: 640px) {
+      #app { width: 100%; height: 100vh; border-radius: 0; flex-direction: column; }
+      #sidebar { width: 100%; height: 48px; flex-direction: row; padding: 0 .8rem; align-items: center; }
+      #sidebar h3 { display: none; }
+      #user-list { display: flex; flex-direction: row; gap: .5rem; overflow-x: auto; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="login-screen">
+  <h1>💬 Chat</h1>
+  <p>Elige un nombre para entrar</p>
+  <input id="username-input" type="text" placeholder="Tu nombre..." maxlength="20" autocomplete="off" />
+  <button id="join-btn">Entrar al chat</button>
+</div>
+
+<!-- App -->
+<div id="app">
+  <div id="sidebar">
+    <h3>Conectados</h3>
+    <div id="user-list"></div>
+  </div>
+  <div id="chat-area">
+    <div id="chat-header">Chat en tiempo real &nbsp;·&nbsp; <span id="online-count">0</span> conectados</div>
+    <div id="messages"></div>
+    <div id="input-area">
+      <input id="msg-input" type="text" placeholder="Escribe un mensaje..." maxlength="500" autocomplete="off" />
+      <button id="send-btn">Enviar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let ws;
+  let me = { username: "", color: "" };
+
+  const loginScreen = document.getElementById("login-screen");
+  const app         = document.getElementById("app");
+  const usernameIn  = document.getElementById("username-input");
+  const joinBtn     = document.getElementById("join-btn");
+  const msgInput    = document.getElementById("msg-input");
+  const sendBtn     = document.getElementById("send-btn");
+  const messages    = document.getElementById("messages");
+  const userList    = document.getElementById("user-list");
+  const onlineCount = document.getElementById("online-count");
+
+  // ── Login ──
+  joinBtn.addEventListener("click", connect);
+  usernameIn.addEventListener("keydown", (e) => e.key === "Enter" && connect());
+
+  function connect() {
+    const name = usernameIn.value.trim();
+    if (!name) { usernameIn.focus(); return; }
+
+    ws = new WebSocket(`ws://${location.host}`);
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: "join", username: name }));
+    };
+
+    ws.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      handleMessage(data);
+    };
+
+    ws.onclose = () => addSystem("Desconectado del servidor.");
+    ws.onerror = () => addSystem("Error de conexión.");
+  }
+
+  // ── Mensajes entrantes ──
+  function handleMessage(data) {
+    if (data.type === "welcome") {
+      me.username = data.username;
+      me.color    = data.color;
+      loginScreen.style.display = "none";
+      app.style.display = "flex";
+      msgInput.focus();
+    }
+
+    if (data.type === "system") {
+      addSystem(data.text);
+      if (data.users) renderUsers(data.users);
+    }
+
+    if (data.type === "message") {
+      addMessage(data);
+    }
+  }
+
+  // ── Render mensajes ──
+  function addMessage({ username, color, text, time }) {
+    const isMine = username === me.username;
+    const div = document.createElement("div");
+    div.className = `msg ${isMine ? "mine" : "other"}`;
+    div.innerHTML = `
+      <div class="msg-meta">
+        ${!isMine ? `<span class="name" style="color:${color}">${esc(username)}</span>` : ""}
+        <span>${time}</span>
+      </div>
+      <div class="msg-bubble">${esc(text)}</div>
+    `;
+    messages.appendChild(div);
+    scrollBottom();
+  }
+
+  function addSystem(text) {
+    const div = document.createElement("div");
+    div.className = "sys-msg";
+    div.textContent = text;
+    messages.appendChild(div);
+    scrollBottom();
+  }
+
+  // ── Sidebar usuarios ──
+  function renderUsers(users) {
+    onlineCount.textContent = users.length;
+    userList.innerHTML = users.map(u => `
+      <div class="user-item ${u.username === me.username ? "me" : ""}">
+        <span class="user-dot" style="background:${u.color}"></span>
+        ${esc(u.username)}
+      </div>
+    `).join("");
+  }
+
+  // ── Enviar mensaje ──
+  sendBtn.addEventListener("click", sendMessage);
+  msgInput.addEventListener("keydown", (e) => e.key === "Enter" && sendMessage());
+
+  function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: "message", text }));
+    msgInput.value = "";
+    msgInput.focus();
+  }
+
+  // ── Utilidades ──
+  function scrollBottom() {
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function esc(str) {
+    return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+</script>
+</body>
+</html>
